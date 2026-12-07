@@ -1,0 +1,417 @@
+{
+  "info": {
+    "_postman_id": "d98f96a9-c52b-4dd1-9e90-3f26a739282e",
+    "name": "Doctor Tracker API",
+    "description": "Organized by who can use each endpoint. Authentication routes appear once in Shared. Log in with loginEmail/loginPassword; Postman stores the session cookie automatically. Never export real credentials, temporary passwords, or tokens.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000", "type": "string" },
+    { "key": "loginEmail", "value": "", "type": "string" },
+    { "key": "loginPassword", "value": "", "type": "string" },
+    { "key": "patientSignupPassword", "value": "", "type": "string" },
+    { "key": "patientEmail", "value": "", "type": "string" },
+    { "key": "doctorId", "value": "", "type": "string" },
+    { "key": "patientId", "value": "", "type": "string" },
+    { "key": "doctorEmail", "value": "", "type": "string" },
+    { "key": "doctorTemporaryPassword", "value": "", "type": "string" },
+    { "key": "doctorNewPassword", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "00 - Public & Shared (login appears once)",
+      "description": "Set loginEmail and loginPassword to the account you want to use, then run Login. To switch roles, update those two variables and run this same Login request again.",
+      "item": [
+        {
+          "name": "Health - API and database",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/health",
+            "description": "Public readiness check. 200 means MongoDB is connected; 503 means it is not."
+          }
+        },
+        {
+          "name": "Patient sign up (no doctor ID)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Patient account created without doctor assignment', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().data.user.role).to.eql('patient');",
+                  "  pm.expect(pm.response.json().data.patient.doctorId).to.eql(null);",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('patientEmail', pm.response.json().data.user.email);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Patient Example\",\n  \"email\": \"patient-{{$guid}}@example.com\",\n  \"password\": \"{{patientSignupPassword}}\",\n  \"age\": 30,\n  \"phone\": \"+15551234567\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/register",
+            "description": "Public, rate-limited. Set patientSignupPassword first. The generated patientEmail is saved for later login."
+          }
+        },
+        {
+          "name": "Login (admin, doctor, or patient)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login succeeded', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().data.user.role).to.be.oneOf(['admin', 'doctor', 'patient']);",
+                  "});",
+                  "console.log('Signed in as role:', pm.response.json().data.user.role);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{loginEmail}}\",\n  \"password\": \"{{loginPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/login",
+            "description": "The only login request in this collection. Admin: set login variables to admin credentials. Doctor: use doctorEmail and doctorTemporaryPassword (or doctorNewPassword after changing it). Patient: use patientEmail and patientSignupPassword. The cookie is saved automatically."
+          }
+        },
+        {
+          "name": "Current signed-in user",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/me",
+            "description": "Requires login. Shows the signed-in user's role and whether a temporary password must be changed."
+          }
+        },
+        {
+          "name": "Change my password",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"{{loginPassword}}\",\n  \"newPassword\": \"{{doctorNewPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/password",
+            "description": "Authenticated. For a new doctor account, loginPassword must be its temporary password. Set doctorNewPassword first. After changing it, update loginPassword to the new value for the next login."
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "description": "Clears the current session cookie."
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Admin (admin login required)",
+      "description": "Before using these routes, set loginEmail/loginPassword to the admin credentials and run Shared > Login. These endpoints require the admin role.",
+      "item": [
+        {
+          "name": "Dashboard analytics",
+          "item": [
+            {
+              "name": "Last 30 days",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/dashboard?days=30"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doctors",
+          "item": [
+            {
+              "name": "List / search / filter doctors",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/doctors?page=1&limit=10&search=cardiology&specialization=Cardiology&hospital=City%20Hospital&startDate=2025-01-01&endDate=2026-12-31",
+                "description": "Remove unused query parameters. Dates use YYYY-MM-DD."
+              }
+            },
+            {
+              "name": "Create doctor + login account",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Doctor and doctor login created', function () {",
+                      "  pm.response.to.have.status(201);",
+                      "  pm.expect(pm.response.json().data.temporaryPassword).to.be.a('string');",
+                      "});",
+                      "if (pm.response.code === 201) {",
+                      "  pm.collectionVariables.set('doctorId', pm.response.json().data._id);",
+                      "  pm.collectionVariables.set('doctorEmail', pm.response.json().data.email);",
+                      "  console.log('Copy the one-time temporaryPassword from this response into the doctorTemporaryPassword variable.');",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Dr. Example\",\n  \"specialization\": \"Cardiology\",\n  \"hospital\": \"City Hospital\",\n  \"phone\": \"+15551234567\",\n  \"email\": \"doctor-{{$guid}}@example.com\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": "{{baseUrl}}/api/doctors",
+                "description": "Creates both doctor record and login. Save doctorId and doctorEmail automatically; copy temporaryPassword from the response into doctorTemporaryPassword and give it to the doctor securely."
+              }
+            },
+            {
+              "name": "Get doctor",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/doctors/{{doctorId}}"
+              }
+            },
+            {
+              "name": "Update doctor",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"hospital\": \"Updated City Hospital\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": "{{baseUrl}}/api/doctors/{{doctorId}}"
+              }
+            },
+            {
+              "name": "Create login for an existing doctor record",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": "{{baseUrl}}/api/doctors/{{doctorId}}/account",
+                "description": "Use only if the doctor record does not already have an account. Copy the one-time temporaryPassword from the response."
+              }
+            },
+            {
+              "name": "Reset doctor's login password",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": "{{baseUrl}}/api/doctors/{{doctorId}}/account/reset",
+                "description": "Invalidates the previous password and requires the doctor to change the new temporary password."
+              }
+            },
+            {
+              "name": "Delete doctor (must have no patients)",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/api/doctors/{{doctorId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patients",
+          "item": [
+            {
+              "name": "List / search / filter patients",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/patients?page=1&limit=10&search=patient&condition=Hypertension&doctorId={{doctorId}}&startDate=2025-01-01&endDate=2026-12-31",
+                "description": "Returns patients with populated doctor details. Remove unused query parameters."
+              }
+            },
+            {
+              "name": "Create patient record under a doctor",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 201) {",
+                      "  pm.collectionVariables.set('patientId', pm.response.json().data._id);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Patient Record Example\",\n  \"age\": 42,\n  \"phone\": \"+15557654321\",\n  \"email\": \"record-{{$guid}}@example.com\",\n  \"condition\": \"Hypertension\",\n  \"doctorId\": \"{{doctorId}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": "{{baseUrl}}/api/patients",
+                "description": "Admin-managed patient record (not a patient login/signup). Requires doctorId."
+              }
+            },
+            {
+              "name": "Get patient record",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/patients/{{patientId}}"
+              }
+            },
+            {
+              "name": "Update patient record / assign doctor",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"condition\": \"Type 2 diabetes\",\n  \"doctorId\": \"{{doctorId}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": "{{baseUrl}}/api/patients/{{patientId}}",
+                "description": "Admins can assign or change the doctor for a self-registered patient here."
+              }
+            },
+            {
+              "name": "Delete patient record",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/api/patients/{{patientId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Patients belonging to a doctor",
+          "item": [
+            {
+              "name": "List this doctor's patients",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/doctors/{{doctorId}}/patients?page=1&limit=10"
+              }
+            },
+            {
+              "name": "Add patient under this doctor",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 201) {",
+                      "  pm.collectionVariables.set('patientId', pm.response.json().data._id);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Patient Record Example\",\n  \"age\": 42,\n  \"phone\": \"+15557654321\",\n  \"email\": \"record-{{$guid}}@example.com\",\n  \"condition\": \"Hypertension\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": "{{baseUrl}}/api/doctors/{{doctorId}}/patients",
+                "description": "Doctor ID is provided in the URL, so it is intentionally omitted from the body."
+              }
+            },
+            {
+              "name": "Remove patient from this doctor",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/api/doctors/{{doctorId}}/patients/{{patientId}}"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Doctor (doctor login required)",
+      "description": "Before using these routes, set loginEmail=doctorEmail and loginPassword=doctorTemporaryPassword, then run Shared > Login once. Change the temporary password, then set loginPassword=doctorNewPassword and run the same Shared > Login again. Doctor access is read-only and limited to the doctor's own profile and assigned patients.",
+      "item": [
+        {
+          "name": "My doctor profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors/me"
+          }
+        },
+        {
+          "name": "My assigned patients",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/doctors/me/patients?page=1&limit=10"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Patient (patient login required)",
+      "description": "After registering, set loginEmail=patientEmail and loginPassword=patientSignupPassword, then run Shared > Login. Patient self-service can edit contact details only; doctor assignment and medical condition are admin-controlled.",
+      "item": [
+        {
+          "name": "My patient profile",
+          "item": [
+            {
+              "name": "View my profile and assigned doctor",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/patients/me"
+              }
+            },
+            {
+              "name": "Update my contact information",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Updated Patient Name\",\n  \"phone\": \"+15559876543\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": "{{baseUrl}}/api/patients/me",
+                "description": "Only name, age, and phone are allowed. Doctor ID and condition changes are rejected."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

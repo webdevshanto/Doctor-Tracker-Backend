@@ -1,0 +1,3 @@
+# esbuild installs the native binary required by the backend's tsx runtime.
+allowBuilds:
+  esbuild: true
