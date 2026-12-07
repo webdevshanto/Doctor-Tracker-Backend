@@ -1,200 +1,317 @@
-# Doctor-Tracker-Backend
+# Doctor Tracker
 
-Doctor Tracker is a secure REST backend for an administrative application that manages
-doctors and their patients, provides role-scoped access, and supplies aggregated daily
-statistics for a separate frontend dashboard.
+Doctor Tracker is a secure, full-stack healthcare administration application for
+managing doctors, patient records, and operational analytics. It provides
+authenticated role-based access, search and filter tools, paginated data
+management, and MongoDB-powered dashboard insights so administrators can work
+from a clean, responsive interface. This repository contains the Node.js and
+Express REST API used by a separate Next.js frontend.
 
-## Requirements and setup
+## Highlights
 
-- Node.js 20+
-- MongoDB 6+
+- Secure login with HTTP-only cookies or bearer JWT authentication
+- Role-scoped access for administrators, doctors, and patients
+- Doctor creation and account provisioning
+- Doctor search, specialization/hospital filters, and date filtering
+- Paginated doctor and patient lists
+- Patient assignment and dedicated patient management
+- Dashboard totals, patients-per-doctor analytics, and date statistics
+- MongoDB indexes and aggregation pipelines for efficient queries
+- Zod request validation and centralized API error handling
+
+## Tech Stack
+
+| Area | Technology |
+| --- | --- |
+| Frontend | Next.js, React, TypeScript *(separate application)* |
+| Backend | Node.js, Express 5, TypeScript |
+| Database | MongoDB with Mongoose |
+| Authentication | JWT, HTTP-only cookies, bcrypt password hashing |
+| Validation | Zod |
+| Security | Helmet, CORS, cookie parsing, login rate limiting |
+| Testing | Node.js test runner with `tsx` |
+
+## Setup Guide
+
+### Prerequisites
+
+- Node.js 20 or later
 - pnpm
+- MongoDB 6+ or MongoDB Atlas
+- A Next.js frontend configured with this API URL
 
-```sh
+### 1. Clone the repository
+
+```bash
+git clone <YOUR_GITHUB_REPOSITORY_URL>
+cd doctor-Traker-Server-main
+```
+
+### 2. Install dependencies
+
+```bash
 pnpm install
+```
+
+### 3. Configure environment variables
+
+Create `.env` from the provided example:
+
+```bash
 cp .env.example .env
-pnpm dev
 ```
 
-Set a reachable MongoDB URI with a database name in its path, for example
-`mongodb+srv://<user>:<encoded-password>@<cluster>/<database>?retryWrites=true&w=majority`.
-The database and collections are created by MongoDB when the application connects and
-creates its indexes.
+Example `.env.example`:
 
-## System architecture
-
-```text
-Admin / Doctor / Patient clients
-            |
-            | HTTPS JSON, session cookie or Bearer JWT
-            v
-Express app (Helmet, CORS, body parsing, rate limits)
-            |
-            | authentication, role checks, Zod validation
-            v
-Modular routes and controllers
-            |
-            | Mongoose queries and aggregations
-            v
-MongoDB (User, Doctor, Patient collections and indexes)
+```dotenv
+PORT=5000
+CLIENT_URL=http://localhost:3000
+MONGODB_URI=mongodb://127.0.0.1:27017/doctor-tracker
+JWT_SECRET=replace-this-with-a-long-random-secret-at-least-32-characters
+JWT_EXPIRES_IN=1d
+NODE_ENV=development
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=change-this-to-a-strong-password
 ```
 
-The Express app is the API boundary. Middleware validates identity, role, and request
-data before controllers run. Controllers apply authorization-scoped filters and use
-Mongoose models for reads and writes. The dashboard endpoint aggregates totals and
-date-series data for the frontend to render as charts.
-
-## Environment
+Environment variable details:
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `PORT` | No | Local HTTP port; defaults to `5000`. |
+| `PORT` | No | API port. Defaults to `5000`. |
 | `CLIENT_URL` | Yes | Exact frontend origin allowed by CORS. |
-| `MONGODB_URI` | Yes | MongoDB connection URI, including the intended database name. |
+| `MONGODB_URI` | Yes | MongoDB connection URI, including a database name. |
 | `JWT_SECRET` | Yes | Random signing secret of at least 32 characters. |
-| `JWT_EXPIRES_IN` | No | JWT lifetime: `15m`, `1h`, `1d`, or `7d`; defaults to `1d`. |
+| `JWT_EXPIRES_IN` | No | JWT lifetime, such as `15m`, `1h`, `1d`, or `7d`. |
 | `NODE_ENV` | No | `development`, `test`, or `production`. |
 | `ADMIN_EMAIL` | Yes | Initial administrator email. |
-| `ADMIN_PASSWORD` | Yes | Initial administrator password, at least 8 characters. |
+| `ADMIN_PASSWORD` | Yes | Initial administrator password. |
 
-Never commit `.env` or put secrets in frontend variables. For Atlas, URL-encode special
-characters in the database user's password and allow network access only from trusted
-addresses.
+For MongoDB Atlas, encode special characters in the database password and allow
+connections only from trusted networks. Never commit `.env` or expose secrets
+through frontend environment variables.
 
-## Initial administrator
+### 4. Start MongoDB
 
-The application hashes the configured password with bcrypt and creates an `admin` account
-if it does not exist. This runs on server startup and on the first request to a serverless
-instance. Logs say `Admin account created.` or `Admin account already exists; no changes
-made.`; credentials are never logged. Existing accounts are not silently reset. Use
-`pnpm reset:admin-password` for an intentional reset.
+Use a local MongoDB instance or configure `MONGODB_URI` with an Atlas connection
+string.
 
-JWTs without the current token version must log in again after upgrading.
+### 5. Start the API
 
-## API
-
-All JSON responses use a `data` envelope except errors. Paginated list endpoints also
-return `pagination` with `total`, `page`, `limit`, and `totalPages`. Login sets the JWT
-in an HttpOnly, Secure, `SameSite=None` cookie; browser clients must send requests with
-credentials enabled. API clients can instead use `Authorization: Bearer <token>`.
-
-| Method | Path | Access | Purpose |
-| --- | --- | --- | --- |
-| `POST` | `/api/auth/login` | Public, rate-limited | Log in with email and password. |
-| `POST` | `/api/auth/register` | Public, rate-limited | Create a patient account without a doctor assignment. |
-| `PATCH` | `/api/auth/password` | Authenticated | Change the current user's password. |
-| `POST` | `/api/auth/logout` | Public | Clear the session cookie. |
-| `GET` | `/api/auth/me` | Authenticated | Get the current user. |
-| `GET` | `/api/health` | Public | Check database readiness. |
-| `GET`, `POST` | `/api/doctors` | Admin | List doctors or create a doctor and login account. |
-| `GET` | `/api/doctors/me` | Doctor | Read own doctor profile. |
-| `GET` | `/api/doctors/me/patients` | Doctor | Read only patients assigned to self. |
-| `GET`, `PATCH`, `DELETE` | `/api/doctors/:id` | Admin | Read, update, or delete an empty doctor record. |
-| `POST` | `/api/doctors/:id/account` | Admin | Provision a login for an existing doctor without one. |
-| `POST` | `/api/doctors/:id/account/reset` | Admin | Reset a doctor's password and require a new one at next login. |
-| `GET`, `POST` | `/api/doctors/:id/patients` | Admin | List or add a doctor's patients. |
-| `DELETE` | `/api/doctors/:id/patients/:patientId` | Admin | Remove a patient from that doctor. |
-| `GET`, `POST` | `/api/patients` | Admin | List or create patients. |
-| `GET`, `PATCH`, `DELETE` | `/api/patients/:id` | Admin | Read, update, or delete a patient. |
-| `GET`, `PATCH` | `/api/patients/me` | Patient | View own profile or update name, age, and phone. |
-| `GET` | `/api/dashboard` | Admin | Totals, patients per doctor, and daily counts. |
-
-Doctor lists accept `search`, `specialization`, `hospital`, `startDate`, `endDate`,
-`page`, and `limit`. Patient lists accept `search`, `condition`, `doctorId`, `startDate`,
-`endDate`, `page`, and `limit`. Dates use `YYYY-MM-DD`.
-
-Dashboard accepts either `days` (1–365, default 30) or both `startDate` and `endDate`
-(maximum 365 days). It returns total doctor and patient counts, all doctors with their
-patient counts, `dailyStats` for doctors and patients, and the backwards-compatible
-`patientsByDate` series.
-
-Patient signup requires name, email, and password; age and phone are optional. A new
-patient profile initially has no doctor or medical condition. An admin can assign a doctor
-and record a condition through the patient management endpoints. Patients can only view
-their own profile and edit their name, age, and phone.
-
-Creating a doctor through `POST /api/doctors` also creates a doctor login. The response
-includes a cryptographically random temporary password exactly once; give it to the doctor
-out-of-band. After login, the doctor must call `PATCH /api/auth/password` before accessing
-their own profile or assigned patients. Doctors are read-only and cannot access other
-doctors' records, admin endpoints, or the dashboard. Admin can reset the temporary password
-using the account reset endpoint. The login email is the email supplied when the account
-was created; changing the doctor's contact email does not change that login email.
-
-## Security and operations
-
-- Helmet security headers, strict single-origin credentialed CORS, JSON body-size limits,
-  and login rate limiting are enabled.
-- Doctor and patient record management plus dashboard analytics require an admin JWT.
-- Doctors can read only their own profile and assigned patients; patients can read and
-  update only their own permitted profile fields.
-- Password hashes are excluded from normal user queries; data mutations use Zod validation.
-- MongoDB text, filter, date, and relationship indexes are created before API operations.
-- Errors use consistent JSON responses; server logs avoid printing raw error objects.
-- `/api/health` returns `200` when MongoDB is ready and `503` otherwise.
-
-## Technical decisions
-
-1. **Separate login identity from domain records.** `User` stores only the login email,
-   role, password hash, and session-version state. Doctor and patient data live in their
-   own collections and reference their login user when applicable. This keeps patient
-   self-signup unassigned to a doctor, lets admins create doctor accounts, and makes
-   role-scoped access explicit. Passwords are bcrypt-hashed; admin-provisioned doctor
-   accounts receive a random temporary password that must be changed before accessing
-   their records.
-2. **Aggregate analytics in MongoDB.** Dashboard totals, doctor-to-patient counts, and
-   date-grouped doctor/patient series are computed with MongoDB aggregation rather than
-   loading every record into Node.js. Text, unique, relationship, and date indexes support
-   the API's search and filtering paths; list endpoints use bounded pagination.
-
-## Visual evidence
-
-This repository contains the backend only and does not render a user interface. Desktop
-and mobile screenshots belong to the separate frontend application; no UI screenshots
-are included here.
-
-## Development checks
-
-```sh
-pnpm test
-pnpm build
+```bash
+pnpm dev
 ```
 
-Import `postman/Doctor-Tracker.postman_collection.json` into Postman. Requests are grouped
-by access level: **Public & Shared**, **Admin**, **Doctor**, and **Patient**. The login
-route appears once under Public & Shared; set `loginEmail` and `loginPassword` to the
-credentials for the role you want, then run that shared login request. Postman reuses the
-session cookie for subsequent requests. Doctor creation saves its ID and email; copy the
-one-time temporary password from the response into `doctorTemporaryPassword`.
+The API will be available at `http://localhost:5000`. Verify it with:
 
-## Vercel deployment
+```bash
+curl http://localhost:5000/api/health
+```
 
-Set the required environment variables in the Vercel project's Production environment,
-including:
+### 6. Run checks
 
-- `MONGODB_URI` with the Atlas database name in the URI path and Vercel network access enabled
-- `JWT_SECRET` with a production-only random value
-- `CLIENT_URL` set to the deployed frontend origin
-- `NODE_ENV=production`
-- `ADMIN_EMAIL` and `ADMIN_PASSWORD`
+```bash
+pnpm test
+pnpm build
+pnpm start
+```
 
-Redeploy after changing variables. Check `/api/health` and the Vercel Function logs.
-For local development, set `MONGODB_URI=mongodb://127.0.0.1:27017/doctor-tracker` and
-ensure a local MongoDB server is running.
+## Initial Administrator
 
-## Source structure
+The application creates an `admin` account during startup or the first request
+to a serverless instance when the configured email does not already exist. The
+password is hashed with bcrypt and is never returned or logged.
+
+Existing administrator accounts are not reset automatically. To intentionally
+reset the configured admin password:
+
+```bash
+pnpm reset:admin-password
+```
+
+## System Architecture
+
+```text
+Next.js frontend
+  |
+  | HTTPS JSON
+  | HTTP-only session cookie or Authorization: Bearer <JWT>
+  v
+Express API
+  |-- Helmet and strict credentialed CORS
+  |-- JWT authentication and role authorization
+  |-- Zod request validation
+  |-- Route-level rate limiting
+  v
+Controllers
+  |
+  | Mongoose CRUD, filtering, pagination, and aggregations
+  v
+MongoDB
+  |-- users
+  |-- doctors
+  |-- patients
+  +-- indexes for search, date, and relationships
+```
+
+The frontend sends credentials with API requests and obtains the current user
+through `/api/auth/me`. Protected routes should render role-appropriate navigation
+and hide unauthorized actions. Express middleware verifies the JWT and role before
+controllers execute. Mongoose performs validated database operations, and the
+dashboard uses MongoDB aggregation pipelines instead of loading full datasets into
+Node.js.
+
+## API Overview
+
+All successful JSON responses use a `data` envelope. Paginated endpoints also
+return `pagination` with `total`, `page`, `limit`, and `totalPages`.
+
+| Method | Endpoint | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/auth/login` | Public | Log in and create a session |
+| `POST` | `/api/auth/register` | Public | Register a patient account |
+| `POST` | `/api/auth/logout` | Public | Clear the session cookie |
+| `GET` | `/api/auth/me` | Authenticated | Read the current user |
+| `PATCH` | `/api/auth/password` | Authenticated | Change a password |
+| `GET` | `/api/health` | Public | Check API and database readiness |
+| `GET`, `POST` | `/api/doctors` | Admin | List or create doctors |
+| `GET`, `PATCH`, `DELETE` | `/api/doctors/:id` | Admin | Read, update, or delete a doctor |
+| `POST` | `/api/doctors/:id/account` | Admin | Provision a doctor login |
+| `POST` | `/api/doctors/:id/account/reset` | Admin | Reset a doctor password |
+| `GET` | `/api/doctors/me` | Doctor | Read the own doctor profile |
+| `GET` | `/api/doctors/me/patients` | Doctor | Read assigned patients |
+| `GET`, `POST` | `/api/doctors/:id/patients` | Admin | List or assign patients |
+| `DELETE` | `/api/doctors/:id/patients/:patientId` | Admin | Remove an assignment |
+| `GET`, `POST` | `/api/patients` | Admin | List or create patients |
+| `GET`, `PATCH`, `DELETE` | `/api/patients/:id` | Admin | Manage a patient |
+| `GET`, `PATCH` | `/api/patients/me` | Patient | Read or update an own profile |
+| `GET` | `/api/dashboard` | Admin | Read dashboard analytics |
+
+### Query Parameters
+
+Doctor lists support `search`, `specialization`, `hospital`, `startDate`,
+`endDate`, `page`, and `limit`.
+
+Patient lists support `search`, `condition`, `doctorId`, `startDate`, `endDate`,
+`page`, and `limit`.
+
+Dates use `YYYY-MM-DD`. Dashboard analytics accept `days` from 1–365 or a
+`startDate` and `endDate` range of no more than 365 days.
+
+Doctor creation provisions a login account and returns a one-time temporary
+password. The doctor must change that password before accessing their profile or
+assigned patients.
+
+## Technical Decisions
+
+### 1. Separate login identity from healthcare records
+
+The `User` model stores authentication data and role state, while `Doctor` and
+`Patient` own the domain-specific records. This separation prevents password and
+session concerns from leaking into medical records, keeps patient self-registration
+independent from doctor assignment, and allows an admin to provision or reset
+doctor accounts. Doctor and patient references to `User` remain explicit, and
+password hashes are excluded from normal queries.
+
+### 2. MongoDB aggregation and bounded pagination
+
+Dashboard totals, patient-per-doctor counts, and date-series statistics are
+aggregated by MongoDB rather than loaded and calculated in application memory.
+Text, unique, relationship, date, and filter indexes support search and filtering
+paths. List endpoints require bounded page sizes and consistently parse pagination
+and date parameters before querying, improving both frontend responsiveness and
+database efficiency.
+
+## Frontend Responsibilities
+
+The connected Next.js client should implement:
+
+- Responsive desktop and mobile layouts
+- Protected dashboard, doctors, and patients routes
+- Login and unauthorized-state handling
+- Doctor and patient create/edit/delete flows
+- Search, date and condition filters, and pagination
+- Loading, empty, success, and error states
+- Dashboard cards and charts
+- Clear navigation and form feedback
+
+## Visual Evidence
+
+The following images document the submitted frontend UI. Add production screenshots
+to an `/screenshots` directory and replace the placeholders below:
+
+### Desktop
+
+![Desktop Dashboard](./screenshots/dashboard-desktop.png)
+
+![Desktop Doctors](./screenshots/doctors-desktop.png)
+
+![Desktop Patients](./screenshots/patients-desktop.png)
+
+### Mobile
+
+![Mobile Dashboard](./screenshots/dashboard-mobile.png)
+
+![Mobile Doctors](./screenshots/doctors-mobile.png)
+
+![Mobile Patients](./screenshots/patients-mobile.png)
+
+> This backend repository does not include the Next.js UI or screenshot assets.
+> Capture the final deployed interface and place its images at the paths above.
+
+## Postman Collection
+
+Import `postman/Doctor-Tracker.postman_collection.json` into Postman. The collection
+is grouped under Public & Shared, Admin, Doctor, and Patient requests.
+
+Set `loginEmail` and `loginPassword`, then run the shared login request. Postman
+reuses the session cookie for authenticated requests. Doctor creation stores the
+created ID and email; copy the one-time temporary password from the response for
+the doctor account flow.
+
+## Deployment
+
+For Vercel or another Node.js host:
+
+1. Set all required environment variables in the production environment.
+2. Set `NODE_ENV=production`.
+3. Set `CLIENT_URL` to the deployed frontend origin.
+4. Use a production MongoDB URI and Atlas network access allowlist.
+5. Generate a unique production `JWT_SECRET` of at least 32 characters.
+6. Redeploy after changing environment variables.
+7. Verify the deployment at `/api/health`.
+
+Example production variables:
+
+```dotenv
+NODE_ENV=production
+CLIENT_URL=https://your-frontend-domain.example
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>/<database>?retryWrites=true&w=majority
+JWT_SECRET=<strong-random-production-secret>
+ADMIN_EMAIL=<production-admin-email>
+ADMIN_PASSWORD=<strong-production-password>
+```
+
+## Project Links
+
+- **Live project:** <YOUR_DEPLOYED_PROJECT_URL>
+- **Frontend repository:** <YOUR_FRONTEND_REPOSITORY_URL>
+- **Backend repository:** <YOUR_BACKEND_REPOSITORY_URL>
+- **Demo credentials:** Provide credentials only through the submission form or
+  securely documented channel.
+
+## Source Structure
 
 ```text
 src/
-  config/       environment validation and database initialization
-  controllers/  auth, doctor, patient, and dashboard handlers
-  middleware/   authentication, role checks, validation, and error handling
-  models/       Mongoose user, doctor, and patient schemas/indexes
-  routes/       modular Express route definitions
-  scripts/      initial admin and password-reset command
-  utils/        API errors, object IDs, and query parsing
-  validators/   Zod request schemas and focused tests
-  app.ts        Express application and middleware
-  server.ts     local/standalone server entrypoint
+  config/       Environment and MongoDB setup
+  controllers/  Auth, doctor, patient, and dashboard handlers
+  middleware/   Authentication, authorization, validation, and errors
+  models/       Mongoose schemas and indexes
+  routes/       Express route definitions
+  scripts/      Administrator seeding and password reset
+  utils/        API errors and query parsing
+  validators/   Zod schemas and focused tests
+  app.ts        Express application
+  server.ts     Server entrypoint
 ```
-# Doctor-Tracker-Backend
