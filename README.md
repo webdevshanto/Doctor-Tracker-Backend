@@ -74,8 +74,9 @@ JWTs without the current token version must log in again after upgrading.
 ## API
 
 All JSON responses use a `data` envelope except errors. Paginated list endpoints also
-return `pagination` with `total`, `page`, `limit`, and `totalPages`. Send the JWT as an
-HttpOnly cookie (set by login) or as `Authorization: Bearer <token>`.
+return `pagination` with `total`, `page`, `limit`, and `totalPages`. Login sets the JWT
+in an HttpOnly, Secure, `SameSite=None` cookie; browser clients must send requests with
+credentials enabled. API clients can instead use `Authorization: Bearer <token>`.
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |

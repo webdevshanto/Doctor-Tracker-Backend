@@ -14,9 +14,8 @@ import {
 
 const accessCookieOptions = {
   httpOnly: true,
-  secure: env.NODE_ENV === "production",
-  // Cross-site frontend/API deployments need SameSite=None; production cookies are Secure.
-  sameSite: env.NODE_ENV === "production" ? ("none" as const) : ("lax" as const),
+  secure: true,
+  sameSite: "none" as const,
   path: "/",
 };
 
